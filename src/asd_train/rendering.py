@@ -185,3 +185,68 @@ def render_original(samples: list[GazeSample], output_path: str, time_unit: str 
     # every line pixel of the 547 images lies inside x 80-576, y 58-427 px.
     fig.savefig(output_path, facecolor="black")
     plt.close(fig)
+
+
+@dataclass
+class Fixation:
+    x: float
+    y: float
+    duration_ms: float
+
+
+def to_fixations(samples: list[GazeSample], index: list[str]) -> list[Fixation]:
+    """Collapse raw samples into fixation events, keeping only what a
+    fixation-level dataset (x, y, duration) provides: consecutive samples
+    labelled ``Fixation`` by SMI with the same event index (``Index <eye>``,
+    aligned with ``samples``) become one fixation at their mean position;
+    duration = last - first sample time. Non-fixation samples are dropped."""
+    fixations, run = [], []
+    for s, idx in zip(samples, index):
+        if run and (s.category != "Fixation" or idx != run[-1][1]):
+            fixations.append(run)
+            run = []
+        if s.category == "Fixation":
+            run.append((s, idx))
+    if run:
+        fixations.append(run)
+    return [
+        Fixation(
+            x=float(np.mean([s.x for s, _ in r])),
+            y=float(np.mean([s.y for s, _ in r])),
+            duration_ms=r[-1][0].t_ms - r[0][0].t_ms,
+        )
+        for r in fixations
+    ]
+
+
+def render_fixation(fixations: list[Fixation], output_path: str) -> None:
+    """T16 fixation-level counterpart of ``render_original`` (same canvas,
+    axes box, limits and mirror): lines between consecutive fixation centres
+    coloured by (velocity, acceleration, jerk)/CAP over the fixation sequence
+    (dt=1 per step), plus one cyan dot per fixation with area duration_ms/4.
+    Fixed in the pre-registered protocol
+    (repos/doc notes/dataset-expansion/fixation-drop-protocol.md)."""
+    fig_w, fig_h = OUTPUT_SIZE[0] / 100, OUTPUT_SIZE[1] / 100
+    fig, ax = plt.subplots(figsize=(fig_w, fig_h), dpi=100)
+    ax.set_facecolor("black")
+    fig.patch.set_facecolor("black")
+    ax.set_xlim(0, RECORDING_SCREEN_W)
+    ax.set_ylim(0, RECORDING_SCREEN_H)
+    ax.axis("off")
+
+    if len(fixations) >= 2:
+        centres = [GazeSample(x=f.x, y=f.y, t_ms=0.0) for f in fixations]
+        velocity, acceleration, jerk = compute_kinematics(centres)
+        for i in range(len(velocity)):
+            a = acceleration[i - 1] if 0 <= i - 1 < len(acceleration) else 0.0
+            j = jerk[i - 2] if 0 <= i - 2 < len(jerk) else 0.0
+            color = (min(abs(velocity[i]) / CAP, 1.0), min(abs(a) / CAP, 1.0), min(abs(j) / CAP, 1.0))
+            ax.plot([centres[i].x, centres[i + 1].x], [centres[i].y, centres[i + 1].y], color=color, linewidth=1)
+    if fixations:
+        ax.scatter(
+            [f.x for f in fixations], [f.y for f in fixations],
+            s=[f.duration_ms / 4 for f in fixations], color=FIXATION_COLOR, linewidths=0,
+        )
+
+    fig.savefig(output_path, facecolor="black")
+    plt.close(fig)
