@@ -74,7 +74,13 @@ def load_trial(
     ``participant``: the public export (Figshare 20113592) holds several
     children per file and trial, identified by the ``Participant`` column —
     without this filter, samples of different children get concatenated.
-    ``start``: offset of the ``MAX_POINTS`` window within the trial."""
+    ``start``: offset of the ``MAX_POINTS`` window within the trial.
+
+    NOTE (T16, ADR 0003 addendum / ADR 0009): this per-trial loader is only
+    right for T11's geometry checks. The original images were drawn from each
+    child's samples joined in CSV row order across trials, with off-screen
+    points (outside 0<x<1280, 0<y<1024) dropped; new renders should build
+    windows that way (see scripts/render_fixation_drop_v2_t16.py)."""
     df = pd.read_csv(csv_path, low_memory=False)
     df = df[df["Trial"] == trial]
     if participant is not None:
