@@ -17,6 +17,7 @@ fixation_drop_report.md.
 """
 import os
 import random
+import sys
 
 import numpy as np
 import pandas as pd
@@ -32,7 +33,8 @@ from asd_train.train_torch import build_model, run_torch_cv_experiment
 
 CONFIG = "ghost_convnexttiny_pa3"
 DATA = "../../data/rendered_t16_v2"
-OUT = "artifacts/t16_fixation_drop_v2"
+SEED = int(sys.argv[1]) if len(sys.argv) > 1 else 0  # protocol appendix A: seeds 1, 2
+OUT = "artifacts/t16_fixation_drop_v2" + (f"_seed{SEED}" if SEED else "")
 ARMS = ("raw", "fixation")
 K = 5
 
@@ -49,7 +51,7 @@ cfg = PRESETS_WITH_INCEPTIONV3[CONFIG]
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 rows = []
 for arm in ARMS:
-    set_seed(0)
+    set_seed(SEED)
     run_torch_cv_experiment(cfg, dataset_root=f"{DATA}/{arm}", output_dir=f"{OUT}/{arm}", k=K)
 
     transform = build_torch_transform(cfg.img_size, cfg.extra_transform_augmentation, cfg.grayscale)
